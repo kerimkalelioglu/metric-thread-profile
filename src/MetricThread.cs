@@ -20,7 +20,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyTitle("Metric Thread Profile")]
 [assembly: System.Reflection.AssemblyProduct("Metric Thread Profile")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (C) 2026 kerimkalelioglu - GPL-3.0")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
 
 namespace MetricThread
 {
@@ -391,10 +392,11 @@ namespace MetricThread
             bar.Controls.Add(lblKind);
 
             Button bCopy = new Button(); bCopy.Text = "Copy values"; bCopy.AutoSize = true;
-            bCopy.Margin = new Padding(30, 0, 0, 0);
+            bCopy.Margin = new Padding(30, 1, 0, 0);
             bCopy.Click += delegate { CopyValues(); };
             bar.Controls.Add(bCopy);
             Button bSave = new Button(); bSave.Text = "Save image (PNG)"; bSave.AutoSize = true;
+            bSave.Margin = new Padding(8, 1, 0, 0);
             bSave.Click += delegate { SavePng(); };
             bar.Controls.Add(bSave);
 
