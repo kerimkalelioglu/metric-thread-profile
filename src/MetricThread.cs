@@ -20,8 +20,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyTitle("Metric Thread Profile")]
 [assembly: System.Reflection.AssemblyProduct("Metric Thread Profile")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (C) 2026 kerimkalelioglu - GPL-3.0")]
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
 
 namespace MetricThread
 {
@@ -115,6 +115,118 @@ namespace MetricThread
             double c = Math.Cos(29.5 * Math.PI / 180);
             compExt = h3 / c;
             compInt = H1 / c;
+            Tol = new Tolerance(d, p);
+        }
+
+        public Tolerance Tol;
+    }
+
+    // Tolerance classes 6g (external) and 6H (internal) per ISO 965-1, medium quality, normal engagement.
+    // Values are the tabulated ISO 965-1 values (verified against ISO 965-2 limits of sizes);
+    // where no tabulated value is stored, the ISO 965-1 formula is used, rounded to the R40 series (marked approximate).
+    class Tolerance
+    {
+        // µm, all for tolerance grade 6
+        public int es, Td, TD1, Td2, TD2;
+        public bool Approx;
+        // limits, mm
+        public double dMax, dMin, d2Max, d2Min, d3Min, D2Min, D2Max, D1Min, D1Max;
+
+        static readonly double[] Pitches = { 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.6, 0.7, 0.75, 0.8,
+                                             1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6 };
+        static readonly int[] EsG = { 17, 18, 18, 19, 19, 20, 20, 21, 22, 22, 24,
+                                      26, 28, 32, 34, 38, 42, 48, 53, 60, 63, 71, 75, 80 };
+        static readonly int[] Td6 = { 56, 67, 75, 85, 95, 100, 106, 125, 140, 140, 150,
+                                      180, 212, 236, 265, 280, 335, 375, 425, 475, 500, 530, 560, 600 };
+        // TD1(6) for P < 0.35 is not used by ISO 965-2 (5H there) -> formula (0)
+        static readonly int[] TD16 = { 0, 0, 0, 100, 112, 125, 140, 160, 180, 190, 200,
+                                       236, 265, 300, 335, 375, 450, 500, 560, 600, 670, 710, 750, 800 };
+
+        // diameter ranges: over Lo up to and including Hi
+        static readonly double[] RangeLo = { 0.99, 1.4, 2.8, 5.6, 11.2, 22.4, 45, 90, 180 };
+        static readonly double[] RangeHi = { 1.4, 2.8, 5.6, 11.2, 22.4, 45, 90, 180, 355 };
+
+        // Td2(6) and TD2(6) per range: "pitch:value" pairs
+        static readonly string[] Td2Tab = {
+            "0.2:48 0.25:53 0.3:56",
+            "0.2:50 0.25:56 0.35:63 0.4:67 0.45:71",
+            "0.35:67 0.5:75 0.6:85 0.7:90 0.75:90 0.8:95",
+            "0.75:100 1:112 1.25:118 1.5:132",
+            "1:118 1.25:132 1.5:140 1.75:150 2:160 2.5:170",
+            "1:125 1.5:150 2:170 3:200 3.5:212 4:224 4.5:236",
+            "1.5:160 2:180 3:212 4:236 5:250 5.5:265 6:280",
+            "2:190 3:224 4:250 6:300",
+            "" };
+        static readonly string[] TD2Tab = {
+            "0.25:71 0.3:75",
+            "0.35:85 0.4:90 0.45:95",
+            "0.5:100 0.6:112 0.7:118 0.8:125",
+            "0.75:132 1:150 1.25:160 1.5:180",
+            "1:160 1.25:180 1.5:190 1.75:200 2:212 2.5:224",
+            "1.5:200 2:224 3:265 3.5:280 4:300 4.5:315",
+            "1.5:212 2:236 5:335 5.5:355 6:375",
+            "2:250 3:300 6:400",
+            "" };
+
+        static readonly double[] R40 = { 10, 10.6, 11.2, 11.8, 12.5, 13.2, 14, 15, 16, 17, 18, 19, 20, 21.2,
+            22.4, 23.6, 25, 26.5, 28, 30, 31.5, 33.5, 35.5, 37.5, 40, 42.5, 45, 47.5, 50, 53, 56, 60, 63,
+            67, 71, 75, 80, 85, 90, 95 };
+
+        public Tolerance(double d, double p)
+        {
+            int pi = IndexOf(Pitches, p);
+            int ri = RangeLo.Length - 1;
+            for (int i = 0; i < RangeLo.Length; i++) if (d <= RangeHi[i]) { ri = i; break; }
+
+            es = pi >= 0 ? EsG[pi] : Approximate(15 + 11 * p);
+            Td = pi >= 0 ? Td6[pi] : Approximate(180 * Math.Pow(p, 2.0 / 3) - 3.15 / Math.Sqrt(p));
+            TD1 = pi >= 0 && TD16[pi] > 0 ? TD16[pi]
+                : Approximate(p < 1 ? 433 * p - 190 * Math.Pow(p, 1.22) : 230 * Math.Pow(p, 0.7));
+
+            double dm = Math.Sqrt(RangeLo[ri] * RangeHi[ri]);
+            int v;
+            Td2 = Lookup(Td2Tab[ri], p, out v) ? v : Approximate(90 * Math.Pow(p, 0.4) * Math.Pow(dm, 0.1));
+            TD2 = Lookup(TD2Tab[ri], p, out v) ? v : Approximate(1.32 * Td2);
+
+            double H = Math.Sqrt(3) / 2 * p;
+            // the standard rounds basic diameters to 0.001 mm before applying deviations
+            double d2 = Math.Round(d - 0.75 * H, 3), d1 = Math.Round(d - 1.25 * H, 3);
+            dMax = d - es / 1000.0;          dMin = dMax - Td / 1000.0;
+            d2Max = d2 - es / 1000.0;        d2Min = d2Max - Td2 / 1000.0;
+            d3Min = Math.Round(d2Min - H + 0.25 * p, 3);   // rounded root, minimum radius 0.125 P
+            D2Min = d2;                      D2Max = d2 + TD2 / 1000.0;
+            D1Min = d1;                      D1Max = d1 + TD1 / 1000.0;
+        }
+
+        int Approximate(double um) { Approx = true; return RoundR40(um); }
+
+        static int RoundR40(double x)
+        {
+            double scale = 1;
+            while (x >= 100) { x /= 10; scale *= 10; }
+            while (x < 10) { x *= 10; scale /= 10; }
+            double best = R40[0];
+            foreach (double r in R40) if (Math.Abs(r - x) < Math.Abs(best - x)) best = r;
+            if (Math.Abs(100 - x) < Math.Abs(best - x)) best = 100;
+            return (int)Math.Round(best * scale);
+        }
+
+        static int IndexOf(double[] a, double p)
+        {
+            for (int i = 0; i < a.Length; i++) if (Math.Abs(a[i] - p) < 1e-9) return i;
+            return -1;
+        }
+
+        static bool Lookup(string tab, double p, out int val)
+        {
+            val = 0;
+            foreach (string pair in tab.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] kv = pair.Split(':');
+                if (Math.Abs(double.Parse(kv[0], CultureInfo.InvariantCulture) - p) < 1e-9)
+                { val = int.Parse(kv[1]); return true; }
+            }
+            return false;
         }
     }
 
@@ -158,7 +270,7 @@ namespace MetricThread
             float cx = (left + right) / 2;
             // center the whole drawing (pitch dimension ... diameter line ends) vertically
             float contentH = (float)(H * s) + 280 * k;
-            float avail = (area.Bottom - 45 * k) - (area.Top + 60 * k);
+            float avail = (area.Bottom - 120 * k) - (area.Top + 60 * k);   // leaves room for the tolerance box
             float y0 = area.Top + 60 * k + Math.Max(0, (avail - contentH) / 2) + 110 * k + (float)(H * s);   // sharp-V bottom (y = 0)
 
             Func<double, float> X = delegate(double x) { return cx + (float)((x - 0.5) * s); };
@@ -294,6 +406,26 @@ namespace MetricThread
                 PointF rt = new PointF(rp.X + 45 * k, rp.Y + 55 * k);
                 g.DrawLine(arrow1, rt, rp);
                 TextH(g, "r = " + F(Calc.r), fDim, rt.X + 8 * k, rt.Y + 12 * k);
+
+                // ---- Tolerance box (6g / 6H limits)
+                Tolerance t = Calc.Tol;
+                string[] tl = {
+                    "6g bolt     d  " + F(t.dMax) + " / " + F(t.dMin) + "     d2  " + F(t.d2Max) + " / " + F(t.d2Min) + "     d3 min  " + F(t.d3Min),
+                    "6H nut     D1  " + F(t.D1Min) + " / " + F(t.D1Max) + "     D2  " + F(t.D2Min) + " / " + F(t.D2Max) + "     D min  " + F(Calc.d) };
+                using (Font fTol = new Font("Consolas", 10.5f, FontStyle.Bold))
+                {
+                    float lh = g.MeasureString("X", fTol).Height;
+                    float bw = Math.Max(g.MeasureString(tl[0], fTol).Width, g.MeasureString(tl[1], fTol).Width) + 20 * k;
+                    float bh = 2 * lh + 14 * k;
+                    float bx = area.Left + 14 * k, by = area.Bottom - 40 * k - bh;
+                    using (SolidBrush bb = new SolidBrush(Color.FromArgb(246, 247, 249)))
+                        g.FillRectangle(bb, bx, by, bw, bh);
+                    g.DrawRectangle(thin, bx, by, bw, bh);
+                    g.DrawString(tl[0], fTol, Brushes.Black, bx + 10 * k, by + 7 * k);
+                    g.DrawString(tl[1], fTol, Brushes.Black, bx + 10 * k, by + 7 * k + lh);
+                    g.DrawString("Limits in mm  ·  bolt: max / min  ·  nut: min / max" + (t.Approx ? "  —  ≈ from ISO 965-1 formulas" : "  —  ISO 965"),
+                        fSmall, Brushes.Gray, bx, by - 20 * k);
+                }
 
                 // ---- Legend
                 float ly = area.Bottom - 30 * k, lx = area.Left + 14 * k;
@@ -507,16 +639,42 @@ namespace MetricThread
             Row("P/4", c.rootFlat, "Flat width at D1 (basic)");
             Row("Ø V max", c.vMajor, "Sharp-V peak diameter  = d + 0.2165·P");
             Row("Ø V min", c.vMinor, "Sharp-V bottom diameter  = d − 1.5155·P");
-            list.Items.Add(new ListViewItem(new string[] { "", "", "" }));
+            Tolerance t = c.Tol;
+            string ax = t.Approx ? "  (≈ formula)" : "";
+            Header("6g — external thread (bolt)" + ax);
+            RowS("es", "−" + F(t.es / 1000.0), "Fundamental deviation (allowance)");
+            Row("d max", t.dMax, "Major diameter max");
+            Row("d min", t.dMin, "Major diameter min  (Td = " + t.Td + " µm)");
+            Row("d2 max", t.d2Max, "Pitch diameter max");
+            Row("d2 min", t.d2Min, "Pitch diameter min  (Td2 = " + t.Td2 + " µm)");
+            Row("d3 min", t.d3Min, "Minor diameter min (rounded root)");
+            Header("6H — internal thread (nut)" + ax);
+            Row("D1 min", t.D1Min, "Minor diameter min");
+            Row("D1 max", t.D1Max, "Minor diameter max  (TD1 = " + t.TD1 + " µm)");
+            Row("D2 min", t.D2Min, "Pitch diameter min");
+            Row("D2 max", t.D2Max, "Pitch diameter max  (TD2 = " + t.TD2 + " µm)");
+            Row("D min", c.d, "Major diameter min");
+            Header("Lathe");
             Row("Drill", c.drill, "Tap drill size ≈ D − P");
             Row("2·h3", c.infeedDia, "External: total infeed on diameter (d − d3)");
             Row("h3/cos", c.compExt, "External: compound slide @29.5° total infeed");
             Row("H1/cos", c.compInt, "Internal: compound slide @29.5° total infeed");
         }
 
-        void Row(string sym, double v, string desc)
+        void Row(string sym, double v, string desc) { RowS(sym, F(v), desc); }
+
+        void RowS(string sym, string v, string desc)
         {
-            list.Items.Add(new ListViewItem(new string[] { sym, F(v), desc }));
+            list.Items.Add(new ListViewItem(new string[] { sym, v, desc }));
+        }
+
+        void Header(string text)
+        {
+            list.Items.Add(new ListViewItem(new string[] { "", "", "" }));
+            ListViewItem it = new ListViewItem(new string[] { "", "", text });
+            it.Font = new Font(list.Font, FontStyle.Bold);
+            it.UseItemStyleForSubItems = true;
+            list.Items.Add(it);
         }
 
         void CopyValues()
@@ -524,7 +682,9 @@ namespace MetricThread
             StringBuilder sb = new StringBuilder();
             sb.AppendLine(diagram.Title);
             foreach (ListViewItem it in list.Items)
-                if (it.SubItems[0].Text.Length > 0)
+                if (it.SubItems[0].Text.Length == 0 && it.SubItems[2].Text.Length > 0)
+                    sb.AppendLine().AppendLine(it.SubItems[2].Text);
+                else if (it.SubItems[0].Text.Length > 0)
                     sb.AppendLine(it.SubItems[0].Text + "\t" + it.SubItems[1].Text + "\t" + it.SubItems[2].Text);
             Clipboard.SetText(sb.ToString());
         }

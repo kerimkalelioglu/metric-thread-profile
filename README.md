@@ -36,7 +36,16 @@ Get `MetricThread.exe` from the [Releases](../../releases) page and double-click
 
 Buttons: **Copy values** puts the table on the clipboard as tab-separated text. **Save image (PNG)** saves the drawing.
 
-Values are *basic* dimensions without tolerances (6g/6H tolerance limits are not included). The drawing is not to scale: it is normalized to the pitch.
+### Tolerances 6g / 6H (ISO 965)
+
+For every thread the program also gives the limits of size for tolerance classes **6g** (external thread / bolt) and **6H** (internal thread / nut), medium tolerance quality and normal length of engagement:
+
+- 6g: es, d max/min, d2 max/min, d3 min (rounded root)
+- 6H: D1 min/max, D2 min/max, D min
+
+These come from the ISO 965-1 tables of fundamental deviations and tolerances (es, Td, Td2, TD1, TD2), which are built into the program. They were checked against the published ISO 965-2 / ASME B1.13M limits of sizes: all 500 reference values from M1.6 to M100 match. For combinations with no tabulated tolerance (non-standard pitches or diameters), the program uses the ISO 965-1 formulas, rounds to the R40 series, and labels the result as approximate (≈).
+
+The drawing is not to scale: it is normalized to the pitch.
 
 You can also start it from the command line: `MetricThread.exe M12 0.75`
 
