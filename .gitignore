@@ -1,0 +1,5 @@
+*.exe
+*.pdb
+# personal reference sketches
+thread.png
+rev_*.png
