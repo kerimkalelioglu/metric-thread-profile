@@ -8,6 +8,7 @@ Pick a diameter and a pitch (for example **M12** and **0.75**). The program draw
 - **One small .exe (about 30 KB).** No installation and no internet connection needed. It runs on Windows 10 and 11 out of the box, using the .NET Framework 4 that ships with Windows.
 - **Built-in data.** ISO 261 diameter/pitch combinations from M1 to M100, coarse and fine. Non-standard combinations (e.g. M12 × 0.75) are calculated as well and marked as *non-standard*.
 - **Formulas** follow the ISO 68-1 basic profile.
+- Sister programs: [Module Gear](https://github.com/kerimkalelioglu/module-gear) and [Module Worm](https://github.com/kerimkalelioglu/module-worm).
 
 ## Download
 
